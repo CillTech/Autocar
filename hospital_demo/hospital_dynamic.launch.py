@@ -15,7 +15,7 @@ from launch.actions import ExecuteProcess, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-PATROL_SCRIPT = os.path.expanduser('~/ros2_ws/office_demo/walker_patrol.py')
+PATROL_SCRIPT = os.path.join(HERE, 'walker_patrol.py')
 
 # (name, axis, distance_m, speed_m_s, pause_s) — matched to hospital_dynamic.world poses
 WALKERS = [
