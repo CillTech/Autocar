@@ -1,17 +1,17 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="medical_cart">
 
-  <!-- Compact 4-wheel autonomous medical supply cart (m) -->
-  <xacro:property name="base_len" value="0.72"/>
-  <xacro:property name="base_wid" value="0.42"/>
+  <!-- Compact 4-wheel autonomous medical supply cart (fits narrow hospital doors) -->
+  <xacro:property name="base_len" value="0.60"/>
+  <xacro:property name="base_wid" value="0.38"/>
   <xacro:property name="base_h" value="0.12"/>
-  <xacro:property name="base_mass" value="18.0"/>
+  <xacro:property name="base_mass" value="15.0"/>
 
   <xacro:property name="wheel_radius" value="0.08"/>
   <xacro:property name="wheel_width" value="0.04"/>
-  <xacro:property name="wheel_x" value="0.24"/>
-  <xacro:property name="wheel_separation" value="0.48"/>
-  <xacro:property name="wheel_mass" value="1.5"/>
+  <xacro:property name="wheel_x" value="0.18"/>
+  <xacro:property name="wheel_separation" value="0.44"/>
+  <xacro:property name="wheel_mass" value="1.2"/>
 
   <!-- Materials -->
   <material name="medical_white">
@@ -30,7 +30,7 @@
     <color rgba="0.85 0.12 0.12 1.0"/>
   </material>
 
-  <!-- Ground reference frame (matches Nav2 AMCL base_frame_id) -->
+  <!-- Ground reference frame -->
   <link name="base_footprint"/>
 
   <joint name="base_footprint_to_base_link" type="fixed">
@@ -56,110 +56,110 @@
       </geometry>
     </collision>
 
-    <!-- 4 corner posts -->
+    <!-- 4 corner posts (visual only so 2D LiDAR at z=0.24 is 360 deg unobstructed) -->
     <visual>
-      <origin xyz="0.32 0.18 0.45" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.016" length="0.68"/></geometry>
+      <origin xyz="0.26 0.16 0.45" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015" length="0.68"/></geometry>
       <material name="metal_grey"/>
     </visual>
     <visual>
-      <origin xyz="0.32 -0.18 0.45" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.016" length="0.68"/></geometry>
+      <origin xyz="0.26 -0.16 0.45" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015" length="0.68"/></geometry>
       <material name="metal_grey"/>
     </visual>
     <visual>
-      <origin xyz="-0.32 0.18 0.45" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.016" length="0.68"/></geometry>
+      <origin xyz="-0.26 0.16 0.45" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015" length="0.68"/></geometry>
       <material name="metal_grey"/>
     </visual>
     <visual>
-      <origin xyz="-0.32 -0.18 0.45" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.016" length="0.68"/></geometry>
+      <origin xyz="-0.26 -0.16 0.45" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015" length="0.68"/></geometry>
       <material name="metal_grey"/>
     </visual>
 
     <!-- Middle shelf -->
     <visual>
       <origin xyz="0 0 0.44" rpy="0 0 0"/>
-      <geometry><box size="0.68 0.40 0.025"/></geometry>
+      <geometry><box size="0.56 0.36 0.025"/></geometry>
       <material name="medical_white"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.44" rpy="0 0 0"/>
-      <geometry><box size="0.68 0.40 0.025"/></geometry>
+      <geometry><box size="0.56 0.36 0.025"/></geometry>
     </collision>
 
     <!-- Top shelf -->
     <visual>
       <origin xyz="0 0 0.78" rpy="0 0 0"/>
-      <geometry><box size="0.68 0.40 0.025"/></geometry>
+      <geometry><box size="0.56 0.36 0.025"/></geometry>
       <material name="medical_white"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.78" rpy="0 0 0"/>
-      <geometry><box size="0.68 0.40 0.025"/></geometry>
+      <geometry><box size="0.56 0.36 0.025"/></geometry>
     </collision>
 
     <!-- Rear push handle -->
     <visual>
-      <origin xyz="-0.37 0 0.88" rpy="1.5707963 0 0"/>
-      <geometry><cylinder radius="0.014" length="0.38"/></geometry>
+      <origin xyz="-0.31 0 0.88" rpy="1.5707963 0 0"/>
+      <geometry><cylinder radius="0.014" length="0.34"/></geometry>
       <material name="metal_grey"/>
     </visual>
     <visual>
-      <origin xyz="-0.34 0.18 0.83" rpy="0 0.55 0"/>
+      <origin xyz="-0.28 0.16 0.83" rpy="0 0.55 0"/>
       <geometry><cylinder radius="0.013" length="0.12"/></geometry>
       <material name="metal_grey"/>
     </visual>
     <visual>
-      <origin xyz="-0.34 -0.18 0.83" rpy="0 0.55 0"/>
+      <origin xyz="-0.28 -0.16 0.83" rpy="0 0.55 0"/>
       <geometry><cylinder radius="0.013" length="0.12"/></geometry>
       <material name="metal_grey"/>
     </visual>
 
     <!-- Medical supply box on top shelf -->
     <visual>
-      <origin xyz="0.03 0 0.90" rpy="0 0 0"/>
-      <geometry><box size="0.34 0.28 0.22"/></geometry>
+      <origin xyz="0.02 0 0.90" rpy="0 0 0"/>
+      <geometry><box size="0.30 0.26 0.22"/></geometry>
       <material name="medical_white"/>
     </visual>
     <collision>
-      <origin xyz="0.03 0 0.90" rpy="0 0 0"/>
-      <geometry><box size="0.34 0.28 0.22"/></geometry>
+      <origin xyz="0.02 0 0.90" rpy="0 0 0"/>
+      <geometry><box size="0.30 0.26 0.22"/></geometry>
     </collision>
-    <!-- Red cross emblem on both sides of the supply box -->
+    <!-- Red cross emblem on both sides -->
     <visual>
-      <origin xyz="0.03 0.142 0.90" rpy="0 0 0"/>
+      <origin xyz="0.02 0.132 0.90" rpy="0 0 0"/>
       <geometry><box size="0.10 0.004 0.032"/></geometry>
       <material name="cross_red"/>
     </visual>
     <visual>
-      <origin xyz="0.03 0.142 0.90" rpy="0 0 0"/>
+      <origin xyz="0.02 0.132 0.90" rpy="0 0 0"/>
       <geometry><box size="0.032 0.004 0.10"/></geometry>
       <material name="cross_red"/>
     </visual>
     <visual>
-      <origin xyz="0.03 -0.142 0.90" rpy="0 0 0"/>
+      <origin xyz="0.02 -0.132 0.90" rpy="0 0 0"/>
       <geometry><box size="0.10 0.004 0.032"/></geometry>
       <material name="cross_red"/>
     </visual>
     <visual>
-      <origin xyz="0.03 -0.142 0.90" rpy="0 0 0"/>
+      <origin xyz="0.02 -0.132 0.90" rpy="0 0 0"/>
       <geometry><box size="0.032 0.004 0.10"/></geometry>
       <material name="cross_red"/>
     </visual>
 
     <inertial>
-      <origin xyz="0 0 0.26" rpy="0 0 0"/>
+      <origin xyz="0 0 0.24" rpy="0 0 0"/>
       <mass value="${base_mass}"/>
       <inertia
-        ixx="${(base_mass/12.0)*(base_wid*base_wid + 0.72*0.72)}" ixy="0.0" ixz="0.0"
-        iyy="${(base_mass/12.0)*(base_len*base_len + 0.72*0.72)}" iyz="0.0"
+        ixx="${(base_mass/12.0)*(base_wid*base_wid + 0.65*0.65)}" ixy="0.0" ixz="0.0"
+        iyy="${(base_mass/12.0)*(base_len*base_len + 0.65*0.65)}" iyz="0.0"
         izz="${(base_mass/12.0)*(base_len*base_len + base_wid*base_wid)}"/>
     </inertial>
   </link>
 
-  <!-- 4 drive wheels macro (skid-steer diff drive) -->
+  <!-- 4 drive wheels macro -->
   <xacro:macro name="drive_wheel" params="name x_sign y_sign">
     <link name="${name}_wheel_link">
       <visual>
@@ -192,10 +192,10 @@
       <axis xyz="0 1 0"/>
     </joint>
 
-    <!-- Near-zero lateral friction so 4-wheel skid-steer turns smoothly without binding in Gazebo -->
+    <!-- Isotropic tire grip -->
     <gazebo reference="${name}_wheel_link">
-      <mu1>1.0</mu1>
-      <mu2>0.01</mu2>
+      <mu1>0.6</mu1>
+      <mu2>0.6</mu2>
       <material>Gazebo/DarkGrey</material>
     </gazebo>
   </xacro:macro>
@@ -205,7 +205,7 @@
   <xacro:drive_wheel name="rear_left"   x_sign="-1" y_sign="1"/>
   <xacro:drive_wheel name="rear_right"  x_sign="-1" y_sign="-1"/>
 
-  <!-- 2D LiDAR mounted at front above chassis -->
+  <!-- 2D LiDAR at center-front above chassis (z=0.32m from floor) -->
   <link name="lidar_link">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -225,10 +225,10 @@
   <joint name="lidar_joint" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_link"/>
-    <origin xyz="0.37 0 0.24" rpy="0 0 0"/>
+    <origin xyz="0.20 0 0.24" rpy="0 0 0"/>
   </joint>
 
-  <!-- 3D LiDAR mounted on top of the medical supply box -->
+  <!-- 3D LiDAR on top of the medical supply box (z=1.125m from floor) -->
   <link name="lidar_3d_link">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -248,14 +248,14 @@
   <joint name="lidar_3d_joint" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_3d_link"/>
-    <origin xyz="0.03 0 1.045" rpy="0 0 0"/>
+    <origin xyz="0.02 0 1.045" rpy="0 0 0"/>
   </joint>
 
   <gazebo reference="base_link">
     <material>Gazebo/White</material>
   </gazebo>
 
-  <!-- Gazebo Classic 4-wheel Diff Drive (Skid-Steer) plugin -->
+  <!-- Gazebo Classic 4-wheel Diff Drive (Skid-Steer) plugin with WORLD odometry -->
   <gazebo>
     <plugin name="diff_drive" filename="libgazebo_ros_diff_drive.so">
       <ros>
@@ -268,12 +268,14 @@
       <right_joint>front_right_wheel_joint</right_joint>
       <left_joint>rear_left_wheel_joint</left_joint>
       <right_joint>rear_right_wheel_joint</right_joint>
-      <wheel_separation>${wheel_separation}</wheel_separation>
-      <wheel_separation>${wheel_separation}</wheel_separation>
+      <!-- Effective 4WD kinematic separation W*(1 + L^2/W^2) for 1:1 rotation -->
+      <wheel_separation>${wheel_separation * (1.0 + (2.0 * wheel_x / wheel_separation) * (2.0 * wheel_x / wheel_separation))}</wheel_separation>
+      <wheel_separation>${wheel_separation * (1.0 + (2.0 * wheel_x / wheel_separation) * (2.0 * wheel_x / wheel_separation))}</wheel_separation>
       <wheel_diameter>${wheel_radius * 2.0}</wheel_diameter>
       <wheel_diameter>${wheel_radius * 2.0}</wheel_diameter>
-      <max_wheel_torque>35.0</max_wheel_torque>
-      <max_wheel_acceleration>2.0</max_wheel_acceleration>
+      <max_wheel_torque>80.0</max_wheel_torque>
+      <max_wheel_acceleration>5.0</max_wheel_acceleration>
+      <odometry_source>1</odometry_source>
       <publish_odom>true</publish_odom>
       <publish_odom_tf>true</publish_odom_tf>
       <publish_wheel_tf>false</publish_wheel_tf>
@@ -292,7 +294,7 @@
     </plugin>
   </gazebo>
 
-  <!-- Gazebo Classic 2D LiDAR plugin (240 deg front scan) -->
+  <!-- Gazebo Classic 2D LiDAR plugin (240 deg front scan at z=0.32m) -->
   <gazebo reference="lidar_link">
     <material>Gazebo/Black</material>
     <sensor name="lidar_sensor" type="ray">
@@ -309,7 +311,7 @@
           </horizontal>
         </scan>
         <range>
-          <min>0.12</min>
+          <min>0.05</min>
           <max>12.0</max>
           <resolution>0.01</resolution>
         </range>
@@ -347,12 +349,12 @@
           <vertical>
             <samples>16</samples>
             <resolution>1</resolution>
-            <min_angle>-0.5236</min_angle>
+            <min_angle>-0.4363</min_angle>
             <max_angle>0.2618</max_angle>
           </vertical>
         </scan>
         <range>
-          <min>0.40</min>
+          <min>0.45</min>
           <max>12.0</max>
           <resolution>0.02</resolution>
         </range>

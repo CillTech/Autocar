@@ -1,53 +1,37 @@
 # Hospital Demo — Autonomous Medical Supply Cart
 
-## 1. Clone map bệnh viện (`aws-robomaker-hospital-world`)
+Bản đồ chuẩn 100% bệnh viện đã được dựng sẵn trực tiếp từ 3D collision mesh (`hospital_map_exact.yaml`) bằng [build_exact_map.py](build_exact_map.py).
+
+## 1. Build robot
 ```bash
-cd ~/ros2_ws/src
-git clone -b ros2 https://github.com/aws-robotics/aws-robomaker-hospital-world.git
 cd ~/ros2_ws
-rosdep install --from-paths src --ignore-src -r -y
 colcon build --packages-select aws_robomaker_hospital_world medical_cart_description
 source install/setup.bash
 ```
 
-*(Nếu chỉ muốn build và test nhanh robot xe đẩy trên `office.world` có sẵn:)*
+## 2. Chạy Gazebo + Nav2 (A*) + RViz
+Mở 3 terminal trong box `ros2_autocar`:
+
 ```bash
-cd ~/ros2_ws
-colcon build --packages-select medical_cart_description
-source install/setup.bash
-ros2 launch medical_cart_description cart_in_office.launch.py
+# Terminal 1: Gazebo + xe đẩy 4 bánh + LiDAR 2D (240°) & 3D (16 lớp)
+source ~/ros2_ws/install/setup.bash && ros2 launch medical_cart_description hospital_cart.launch.py
+```
+```bash
+# Terminal 2: Nav2 + A* chuẩn với hospital_map_exact.yaml
+source ~/ros2_ws/install/setup.bash && ros2 launch nav2_bringup bringup_launch.py use_sim_time:=true map:=$HOME/ros2_ws/hospital_demo/map/hospital_map_exact.yaml params_file:=$HOME/ros2_ws/hospital_demo/hospital_cart_nav2.yaml
+```
+```bash
+# Terminal 3: RViz để chọn điểm đến (Nav2 Goal)
+source ~/ros2_ws/install/setup.bash && ros2 launch nav2_bringup rviz_launch.py use_sim_time:=true
 ```
 
-## 2. Chạy robot xe đẩy trong map bệnh viện
+## 3. Chạy kịch bản giao vật tư tự động & xuất CSV
+Chỉnh tọa độ `GOALS` trong `run_hospital_goals.py`, sau đó:
 ```bash
-source ~/ros2_ws/install/setup.bash
-ros2 launch medical_cart_description hospital_cart.launch.py
+python3 ~/ros2_ws/hospital_demo/run_hospital_goals.py --laps 1 --tag astar_standard
 ```
 
-## 3. Quét & lưu bản đồ 2D (SLAM)
-Mở 2 terminal mới:
+## 4. Tái tạo map nếu thay đổi `hospital.world`
 ```bash
-ros2 launch slam_toolbox online_async_launch.py use_sim_time:=true
+python3 ~/ros2_ws/hospital_demo/build_exact_map.py
 ```
-```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard
-```
-Sau khi lái xe quét xong bệnh viện:
-```bash
-ros2 run nav2_map_server map_saver_cli -f ~/ros2_ws/hospital_demo/map/hospital_map
-```
-
-## 4. Chạy Nav2 với xe đẩy y tế
-```bash
-ros2 launch nav2_bringup bringup_launch.py \
-  use_sim_time:=true \
-  map:=$HOME/ros2_ws/hospital_demo/map/hospital_map.yaml \
-  params_file:=$HOME/ros2_ws/hospital_demo/hospital_cart_nav2.yaml
-```
-
-## 5. Chạy kịch bản giao vật tư tự động
-Chỉnh danh sách `GOALS` trong `run_hospital_goals.py` theo tọa độ thực đo trên RViz, sau đó:
-```bash
-python3 ~/ros2_ws/hospital_demo/run_hospital_goals.py --laps 1 --tag hospital_test
-```
-
