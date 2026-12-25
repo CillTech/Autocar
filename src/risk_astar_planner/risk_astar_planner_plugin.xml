@@ -1,0 +1,12 @@
+<library path="risk_astar_planner">
+  <class
+    name="risk_astar_planner::RiskAStarPlanner"
+    type="risk_astar_planner::RiskAStarPlanner"
+    base_class_type="nav2_core::GlobalPlanner">
+    <description>
+      Risk-Aware A* global planner using a composite risk function R(n) combining
+      obstacle proximity, dynamic/high-traffic Gaussian zones, and turn penalty.
+    </description>
+  </class>
+</library>
+
