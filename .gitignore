@@ -1,0 +1,18 @@
+# ROS 2 colcon workspace artifacts
+build/
+install/
+log/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs
+*.log
+office_demo/nav2.log
+
+# OS / editor noise
+.DS_Store
+*~
+*.swp
