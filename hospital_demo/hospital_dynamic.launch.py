@@ -2,7 +2,7 @@
 """Hospital world with 4 dynamic pedestrians + autonomous medical supply cart.
 
 Reuses medical_cart_description/launch/hospital_cart.launch.py and
-office_demo/walker_patrol.py.
+hospital_demo/walker_patrol.py.
 
 Run:
     ros2 launch ~/ros2_ws/hospital_demo/hospital_dynamic.launch.py
