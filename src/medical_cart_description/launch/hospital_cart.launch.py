@@ -87,6 +87,7 @@ def generate_launch_description():
                 '-y', y_pose,
                 '-z', '0.02',
                 '-Y', yaw,
+                '-timeout', '90',
             ],
             output='screen'),
         Node(
