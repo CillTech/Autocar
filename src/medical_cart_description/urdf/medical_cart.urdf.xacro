@@ -294,7 +294,7 @@
     </plugin>
   </gazebo>
 
-  <!-- Gazebo Classic 2D LiDAR plugin (240 deg front scan at z=0.32m) -->
+  <!-- Gazebo Classic 2D LiDAR plugin (360 deg horizontal scan at z=0.32m) -->
   <gazebo reference="lidar_link">
     <material>Gazebo/Black</material>
     <sensor name="lidar_sensor" type="ray">
@@ -306,8 +306,8 @@
           <horizontal>
             <samples>360</samples>
             <resolution>1</resolution>
-            <min_angle>-2.0944</min_angle>
-            <max_angle>2.0944</max_angle>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
           </horizontal>
         </scan>
         <range>

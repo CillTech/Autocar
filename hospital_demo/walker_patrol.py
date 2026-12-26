@@ -70,16 +70,22 @@ def main():
     sign = 1.0 if args.distance >= 0 else -1.0
     state = {'odom0': None, 'odom_progress': None, 'dead_reckoned': 0.0,
              'last_t': None, 'last_cmd': 0.0, 'warned': False, 'moved_check_t': None,
-             'start_progress': None}
+             'start_progress': None, 'walker_xy': None, 'robot_xy': None, 'yielding': False}
 
     def on_odom(msg):
         p = msg.pose.pose.position
+        state['walker_xy'] = (p.x, p.y)
         v = p.x if args.axis == 'x' else p.y
         if state['odom0'] is None:
             state['odom0'] = v
         state['odom_progress'] = sign * (v - state['odom0'])
 
+    def on_robot_odom(msg):
+        p = msg.pose.pose.position
+        state['robot_xy'] = (p.x, p.y)
+
     node.create_subscription(Odometry, f'/{args.name}/odom', on_odom, 10)
+    node.create_subscription(Odometry, '/odom', on_robot_odom, 10)
 
     def tick():
         now = node.get_clock().now().nanoseconds * 1e-9
@@ -91,6 +97,23 @@ def main():
         if dt <= 0.0:                       # simulation not running yet
             return
         dt = min(dt, 0.5)
+
+        # Politely yield if the medical cart is nearby (never push the cart!)
+        if state['walker_xy'] is not None and state['robot_xy'] is not None:
+            import math
+            dist = math.hypot(
+                state['walker_xy'][0] - state['robot_xy'][0],
+                state['walker_xy'][1] - state['robot_xy'][1],
+            )
+            if state['yielding']:
+                if dist > 1.5:
+                    state['yielding'] = False
+            elif dist < 1.2:
+                state['yielding'] = True
+            if state['yielding']:
+                state['last_cmd'] = 0.0
+                pub.publish(Twist())
+                return
 
         state['dead_reckoned'] += state['last_cmd'] * dt
         progress = (state['odom_progress'] if state['odom_progress'] is not None
