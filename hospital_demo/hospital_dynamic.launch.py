@@ -11,7 +11,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess, IncludeLaunchDescription
+from launch.actions import ExecuteProcess, IncludeLaunchDescription, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -35,9 +35,8 @@ def generate_launch_description():
             'world': os.path.join(HERE, 'hospital_dynamic.world'),
         }.items())
 
-    actions = [gazebo]
-    for name, axis, dist, speed, pause in WALKERS:
-        actions.append(ExecuteProcess(
+    patrols = [
+        ExecuteProcess(
             cmd=[
                 'python3', PATROL_SCRIPT,
                 '--name', name,
@@ -46,6 +45,10 @@ def generate_launch_description():
                 '--speed', str(speed),
                 '--pause', str(pause),
             ],
-            output='screen'))
-    return LaunchDescription(actions)
+            output='screen')
+        for name, axis, dist, speed, pause in WALKERS
+    ]
+
+    # Wait 10s so Gazebo finishes loading and spawns medical_cart cleanly first
+    return LaunchDescription([gazebo, TimerAction(period=10.0, actions=patrols)])
 
