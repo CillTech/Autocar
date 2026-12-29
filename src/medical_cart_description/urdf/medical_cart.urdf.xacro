@@ -295,7 +295,7 @@
     </plugin>
   </gazebo>
 
-  <!-- Gazebo Classic 2D LiDAR plugin (360 deg horizontal scan at z=0.32m) -->
+  <!-- LiDAR 2D (360 độ ngang, cao 0.32m từ sàn): phục vụ định vị AMCL & quét vật cản sát đất/gần xe -->
   <gazebo reference="lidar_link">
     <material>Gazebo/Black</material>
     <sensor name="lidar_sensor" type="ray">
@@ -332,7 +332,7 @@
     </sensor>
   </gazebo>
 
-  <!-- Gazebo Classic 3D LiDAR plugin (16-layer PointCloud2 on /points) -->
+  <!-- LiDAR 3D (360 độ ngang x 16 lớp dọc -25°..+15°, cao 1.125m): đặt trên nóc để không bị kệ xe che, xuất /points -->
   <gazebo reference="lidar_3d_link">
     <material>Gazebo/Black</material>
     <sensor name="lidar_3d_sensor" type="ray">

@@ -115,8 +115,13 @@ void RiskAStarPlanner::deactivate()
   }
 }
 
+// ============================================================================
+// HÀM LÕI TÍNH RỦI RO R(n) CHO TỪNG Ô BẢN ĐỒ
+// ============================================================================
+
 double RiskAStarPlanner::computeZoneRisk(double wx, double wy) const
 {
+  // Tính mức rủi ro vùng nhạy cảm (hành lang đông, ngã tư, trước thang máy) theo hàm Gaussian
   double r_zone = 0.0;
   for (const auto & z : risk_zones_) {
     const double dx = wx - z.x;
@@ -132,6 +137,7 @@ double RiskAStarPlanner::computeZoneRisk(double wx, double wy) const
 
 double RiskAStarPlanner::computeCellRisk(unsigned char cost, double wx, double wy) const
 {
+  // Kết hợp rủi ro gần vật cản (từ costmap inflation) + rủi ro vùng đông người
   double r_obs = 0.0;
   if (cost != nav2_costmap_2d::NO_INFORMATION && cost > 0) {
     const double norm = std::min(1.0, static_cast<double>(cost) / 252.0);
@@ -279,7 +285,7 @@ nav_msgs::msg::Path RiskAStarPlanner::createPlan(
         continue;
       }
 
-      // Prevent diagonal corner cutting through lethal cells
+      // Chặn đi chéo cắt góc xuyên qua ô vật cản lethal (tránh quẹt mép cửa/tường)
       if (kDx[k] != 0 && kDy[k] != 0) {
         const unsigned char c1 = costmap_->getCost(
           static_cast<unsigned int>(cx + kDx[k]), static_cast<unsigned int>(cy));
@@ -293,6 +299,8 @@ nav_msgs::msg::Path RiskAStarPlanner::createPlan(
       double wx = 0.0, wy = 0.0;
       costmap_->mapToWorld(static_cast<unsigned int>(nx), static_cast<unsigned int>(ny), wx, wy);
 
+      // Chi phí cạnh: g_mới = g_cũ + dist * (1 + risk_weight * total_risk)
+      // Phạt thêm turn_risk khi đổi hướng để ưu tiên đi thẳng tới tâm cửa rồi mới cua
       const double base_risk = computeCellRisk(cost, wx, wy);
       double turn_risk = 0.0;
       if (p_idx >= 0 && (kDx[k] != pdx || kDy[k] != pdy)) {

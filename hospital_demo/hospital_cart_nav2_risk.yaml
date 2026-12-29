@@ -149,7 +149,7 @@ controller_server:
       vx_samples: 20
       vy_samples: 1
       vtheta_samples: 20
-      sim_time: 1.5
+      sim_time: 1.7
       linear_granularity: 0.05
       angular_granularity: 0.025
       transform_tolerance: 0.5
@@ -165,13 +165,16 @@ controller_server:
       - PathAlign
       - PathDist
       - GoalDist
-      BaseObstacle.scale: 0.06
-      PathAlign.scale: 24.0
-      PathAlign.forward_point_distance: 0.1
-      GoalAlign.scale: 20.0
+      # Trọng số DWB: ưu tiên bám sát đường toàn cục (PathDist/PathAlign)
+      # và hạ GoalDist/GoalAlign để xe đi tới giữa cửa rồi mới cua vào phòng.
+      # BaseObstacle nhỏ (0.04) để không bị dừng lắc khi đi qua khe cửa hẹp.
+      BaseObstacle.scale: 0.04
+      PathAlign.scale: 32.0
+      PathAlign.forward_point_distance: 0.2
+      GoalAlign.scale: 8.0
       GoalAlign.forward_point_distance: 0.1
-      PathDist.scale: 30.0
-      GoalDist.scale: 24.0
+      PathDist.scale: 42.0
+      GoalDist.scale: 14.0
       RotateToGoal.scale: 32.0
       RotateToGoal.slowing_factor: 5.0
       RotateToGoal.lookahead_time: -1.0
@@ -191,10 +194,11 @@ local_costmap:
       plugins:
       - obstacle_layer
       - inflation_layer
+      # Inflation cục bộ gọn sắc (0.45m, decay 4.0) để xe lọt cửa và né dụng cụ vệ sinh mượt
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        cost_scaling_factor: 3.5
-        inflation_radius: 0.48
+        cost_scaling_factor: 4.0
+        inflation_radius: 0.45
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true
@@ -266,10 +270,11 @@ global_costmap:
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true
+      # Inflation toàn cục cân bằng (0.55m, decay 3.0): tránh chồng lấp bịt khe ngang xe vệ sinh
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        cost_scaling_factor: 2.5
-        inflation_radius: 0.7
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
       always_send_full_costmap: true
       transform_tolerance: 0.5
 map_server:
@@ -290,12 +295,13 @@ planner_server:
     planner_plugins:
     - GridBased
     GridBased:
+      # Planner tự viết Risk-Aware A*: kết hợp tránh vật cản, vùng đông người và phạt đổi hướng
       plugin: risk_astar_planner::RiskAStarPlanner
       risk_weight: 4.5
       obstacle_weight: 1.0
       clearance_power: 1.5
       zone_weight: 0.8
-      turn_weight: 0.25
+      turn_weight: 0.4
       lethal_cost_threshold: 253
       allow_unknown: false
       publish_risk_map: true

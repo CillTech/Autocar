@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Launch Gazebo with aws_robomaker_hospital_world and spawn the medical supply cart.
-
-Run:
-    ros2 launch medical_cart_description hospital_cart.launch.py
-Optional arguments:
-    world:=/path/to/other.world  x_pose:=0.0  y_pose:=0.0  yaw:=0.0
-"""
+# Mở Gazebo với bản đồ bệnh viện, spawn xe đẩy y tế và bật node chuyển LiDAR 3D (/points -> /scan_3d)
 import os
 
 from ament_index_python.packages import (
@@ -92,6 +86,8 @@ def generate_launch_description():
                 '-timeout', '90',
             ],
             output='screen'),
+        # Node ép đám mây điểm 3D (/points) thành lát cắt 2D (/scan_3d) trong dải cao 0.35 - 1.25 m
+        # để Nav2 costmap phát hiện vật cản lửng/cao (giường, bàn, tay đẩy) mà bỏ qua mặt sàn & trần
         Node(
             package='pointcloud_to_laserscan',
             executable='pointcloud_to_laserscan_node',

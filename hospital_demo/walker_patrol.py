@@ -1,58 +1,42 @@
 #!/usr/bin/env python3
-"""Make one simulated person walk back and forth along a straight lane.
-
-The person is a model in office_dynamic.world driven by the Gazebo plugin
-libgazebo_ros_planar_move, which listens on /<name>/cmd_vel and publishes
-/<name>/odom. This node publishes the velocity commands.
-
-Example (office_dynamic.launch.py already starts both walkers for you):
-    python3 walker_patrol.py --name walker_1 --axis y --distance 2.0 --speed 0.3
-
-The lane starts where the model is spawned and extends `distance` metres along
-`axis` (negative distance = the other way). The person pauses `pause` seconds
-at each end.
-
-Position feedback comes from /<name>/odom (taken relative to the first message
-received). If no odometry arrives, the node falls back to integrating its own
-commands, so the patrol still works.
-"""
+# Điều khiển người đi tuần trong Gazebo và chỉ nhường đường khi xe ở phía trước mặt
 import argparse
-import sys
 import math
+import sys
 
+
+# ==============================================================================
+# PHẦN LÕI: LOGIC NHƯỜNG ĐƯỜNG & TUẦN TRA (không phụ thuộc ROS 2)
+# ==============================================================================
 
 def should_yield(person, cart, axis, along, yielding=False):
+    # Chỉ nhường khi xe nằm trong dải phía trước mặt người (bỏ qua 2 bên & sau lưng)
     dx = cart[0] - person[0]
     dy = cart[1] - person[1]
-
     direction = 1.0 if along > 0 else -1.0
 
+    # Chiếu vị trí xe lên trục di chuyển của người: > 0 là phía trước, < 0 là sau lưng
     ahead = (dx if axis == 'x' else dy) * direction
     lateral = abs(dy if axis == 'x' else dx)
-
     distance = math.hypot(dx, dy)
-    limit = 1.50 if yielding else 1.35
 
-    return (
-        ahead >= 0.0
-        and lateral <= 0.80
-        and distance <= limit
-    )
+    # Dùng ngưỡng trễ (hysteresis) 1.35 m / 1.50 m để người khỏi giật dừng-đi liên tục
+    limit = 1.50 if yielding else 1.35
+    return ahead > 0.25 and lateral <= 0.65 and distance <= limit
 
 
 class Patrol:
-    """Pure patrol logic, no ROS inside, so it can be tested on its own."""
+    # Bộ đếm hành trình đi-về trên 1 trục cố định (x hoặc y)
 
     def __init__(self, length, speed, pause):
         self.length = abs(length)
         self.speed = abs(speed)
         self.pause = pause
-        self.direction = 1          # +1 = away from the start, -1 = back
+        self.direction = 1          # +1: đi tới, -1: quay về điểm xuất phát
         self.pause_left = 0.0
 
     def step(self, dt, progress):
-        """progress = metres walked from the start end along the lane.
-        Returns the signed speed (m/s) along the lane for the next dt."""
+        # Trả về vận tốc có dấu dọc theo làn dựa trên quãng đường đã đi (progress)
         if self.pause_left > 0.0:
             self.pause_left -= dt
             return 0.0
@@ -65,6 +49,11 @@ class Patrol:
             self.pause_left = self.pause
             return 0.0
         return self.direction * self.speed
+
+
+# ==============================================================================
+# NODE ROS 2: ĐỌC ODOM & PHÁT /cmd_vel + /patrol_state
+# ==============================================================================
 
 
 def main():
@@ -82,6 +71,7 @@ def main():
 
     demo = args.follow_demo == 'true'
 
+    # Chế độ demo Follow-Me: giới hạn tốc độ 0.25 m/s và dừng đầu hành lang 4.5s để dễ test Auto-Standby
     if demo:
         args.speed = min(abs(args.speed), 0.25)
         args.pause = max(args.pause, 4.5)
@@ -143,33 +133,31 @@ def main():
     )
 
     def tick():
+        # Vòng lặp 20 Hz: cập nhật quãng đường, kiểm tra nhường đường và phát /cmd_vel
         now = node.get_clock().now().nanoseconds * 1e-9
         if state['last_t'] is None:
             state['last_t'] = now
             return
         dt = now - state['last_t']
         state['last_t'] = now
-        if dt <= 0.0:                       # simulation not running yet
+        if dt <= 0.0:                       # Gazebo chưa chạy /clock
             return
         dt = min(dt, 0.5)
 
-        # Preserve the original team's yielding behavior
-        # when Follow-Me demo is disabled.
+        # Chế độ thường: vẫn chỉ nhường khi xe nằm phía trước mặt người (bỏ qua 2 bên & sau lưng)
         if not demo:
             person = state['person_xy']
             cart = state['cart_xy']
 
             if person is not None and cart is not None:
-                dist = math.hypot(
-                    person[0] - cart[0],
-                    person[1] - cart[1]
+                blocked = should_yield(
+                    person,
+                    cart,
+                    args.axis,
+                    sign * patrol.direction,
+                    state['yielding'],
                 )
-
-                if state['yielding']:
-                    if dist > 1.5:
-                        state['yielding'] = False
-                elif dist < 1.2:
-                    state['yielding'] = True
+                state['yielding'] = blocked
 
                 if state['yielding']:
                     state['last_cmd'] = 0.0
@@ -214,6 +202,7 @@ def main():
                 if blocked:
                     cmd = 0.0
 
+        # Phân loại trạng thái phát lên /<walker>/patrol_state để mode_manager phân biệt dừng lịch trình hay nhường xe
         if requested_cmd == 0.0:
             patrol_state = 'task_pause'
         elif demo and not fresh:

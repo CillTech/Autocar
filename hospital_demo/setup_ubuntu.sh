@@ -33,8 +33,11 @@ if ! grep -q "runros1=" "${HOME}/.bashrc" 2>/dev/null; then
   cat >> "${HOME}/.bashrc" <<'EOF'
 alias killros='bash ~/ros2_ws/hospital_demo/killall_hospital.sh'
 alias runros1='source ~/ros2_ws/install/setup.bash && ros2 launch ~/ros2_ws/hospital_demo/hospital_dynamic.launch.py'
+alias runros1m='source ~/ros2_ws/install/setup.bash && ros2 launch ~/ros2_ws/hospital_demo/hospital_dynamic.launch.py cart_cmd_vel_topic:=/cmd_vel_cart follow_demo:=true'
 alias runros2='source ~/ros2_ws/install/setup.bash && ros2 launch nav2_bringup bringup_launch.py use_sim_time:=true map:=$HOME/ros2_ws/hospital_demo/map/hospital_map_exact.yaml params_file:=$HOME/ros2_ws/hospital_demo/hospital_cart_nav2_risk.yaml'
 alias runros3='source ~/ros2_ws/install/setup.bash && ros2 launch nav2_bringup rviz_launch.py use_sim_time:=true'
+alias runros4='source ~/ros2_ws/install/setup.bash && python3 ~/ros2_ws/hospital_demo/mode_manager.py --ros-args -p use_sim_time:=true -p target:=walker_3 -p desired_gap:=1.1 -p auto_standby:=true -p auto_resume:=true'
+alias runros5='source ~/ros2_ws/install/setup.bash && python3 ~/ros2_ws/hospital_demo/mode_panel.py'
 EOF
 fi
 
@@ -63,9 +66,12 @@ echo "================================================================"
 echo " Setup complete!"
 echo " Run in 3 terminals using aliases:"
 echo "   killros   (clean up old processes)"
-echo "   runros1   (Gazebo + 4 pedestrians + medical cart)"
+echo "   runros1   (Gazebo + 4 pedestrians + medical cart, Nav2 direct)"
+echo "   runros1m  (Gazebo multi-mode: cart_cmd_vel_topic:=/cmd_vel_cart follow_demo:=true)"
 echo "   runros2   (Nav2 + Risk-Aware A* R(n))"
 echo "   runros3   (RViz2)"
+echo "   runros4   (Mode Manager: Delivery / Follow-Me / Standby)"
+echo "   runros5   (Floating Mode Panel buttons)"
 if [[ "${VIRT}" == "oracle" ]]; then
   echo " (Detected VirtualBox VM — run 'export LIBGL_ALWAYS_SOFTWARE=1' if Gazebo is black)"
 fi

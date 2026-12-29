@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""Simulation-only Follow-Me controller: PID, plan-only detours, safe hold."""
+# Bộ điều khiển Follow-Me: PID khoảng cách, tự né nhường đường & tự tiếp cận tầm xa
 import math
 import time
 
 
+# ==============================================================================
+# PHẦN LÕI: PID, BÁM TRỰC TIẾP, CHỌN ĐIỂM NÉ & KIỂM TRA AN TOÀN TUYẾN
+# ==============================================================================
+
 def clamp(x, lo, hi):
+    # Ép x nằm trong đoạn [lo, hi]
     return max(lo, min(hi, x))
 
 
 def wrap(a):
+    # Chuẩn hóa góc lệch về đoạn [-pi, pi]
     return math.atan2(math.sin(a), math.cos(a))
 
 
 def gap_to(robot, target):
-    return math.hypot(target[0]-robot[0], target[1]-robot[1])
+    # Khoảng cách Euclid giữa tâm xe và tâm người
+    return math.hypot(target[0] - robot[0], target[1] - robot[1])
 
 
 class GapPID:
-    """Distance PID with radial feed-forward, filtered D and anti-windup."""
+    # PID khoảng cách kèm bù vận tốc xuyên tâm (feed-forward), lọc khâu D & chống bão hòa I
+
     def __init__(self, kp=.65, ki=.08, kd=.12):
         self.kp, self.ki, self.kd = kp, ki, kd
         self.reset()
@@ -30,69 +38,81 @@ class GapPID:
     def step(self, error, radial, dt, limit):
         if dt <= 0:
             return 0.0
-        raw_d = 0.0 if self.prev is None else (error-self.prev)/dt
-        alpha = dt/(.25+dt)
-        self.derivative += alpha*(clamp(raw_d, -1.5, 1.5)-self.derivative)
+        raw_d = 0.0 if self.prev is None else (error - self.prev) / dt
+        alpha = dt / (0.25 + dt)  # lọc thông thấp khâu D giảm giật khi odom nhiễu
+        self.derivative += alpha * (clamp(raw_d, -1.5, 1.5) - self.derivative)
         self.prev = error
-        candidate = clamp(self.integral+error*dt, -.35, .35)
-        base = self.kp*error+self.kd*self.derivative+radial
-        trial = base+self.ki*candidate
+
+        candidate = clamp(self.integral + error * dt, -0.35, 0.35)
+        base = self.kp * error + self.kd * self.derivative + radial
+        trial = base + self.ki * candidate
+        # Anti-windup: chỉ cộng dồn I khi chưa bão hòa hoặc sai số đang kéo về ngưỡng
         if 0 <= trial <= limit or (trial > limit and error < 0) or (trial < 0 and error > 0):
             self.integral = candidate
-        return clamp(base+self.ki*self.integral, 0.0, limit)
+        return clamp(base + self.ki * self.integral, 0.0, limit)
 
 
 def direct_command(robot, target, desired, dt, pid):
-    dx, dy = target[0]-robot[0], target[1]-robot[1]
+    # Điều khiển bám trực tiếp trong tầm 0.90 m – 5.0 m (dừng khi quá gần hoặc lệch góc lớn)
+    dx, dy = target[0] - robot[0], target[1] - robot[1]
     d = math.hypot(dx, dy)
-    if d <= max(.90, desired-.05):
-        pid.reset(); return 0., 0., 'target_too_close'
-    if d > 5.:
-        pid.reset(); return 0., 0., 'target_too_far'
-    a = wrap(math.atan2(dy, dx)-robot[2])
-    w = 0. if abs(a)<.06 else clamp(1.5*a,-.60,.60)
-    if abs(a)>.45:
-        pid.reset(); return 0., w, 'align_or_hold'
-    radial = (target[2]*dx+target[3]*dy)/d
-    cap = min(.45, math.sqrt(2*.30*max(0.,d-desired+.05)))
-    v = pid.step(d-desired, radial, dt, cap)*max(0.,math.cos(a))
-    return v,w,'following' if v>.005 else 'align_or_hold'
+    if d <= max(0.90, desired - 0.05):
+        pid.reset()
+        return 0., 0., 'target_too_close'
+    if d > 5.0:
+        pid.reset()
+        return 0., 0., 'target_too_far'
+
+    a = wrap(math.atan2(dy, dx) - robot[2])
+    w = 0. if abs(a) < 0.06 else clamp(1.5 * a, -0.60, 0.60)
+    if abs(a) > 0.45:
+        pid.reset()
+        return 0., w, 'align_or_hold'  # xoay hướng về người trước khi chạy tới
+
+    radial = (target[2] * dx + target[3] * dy) / d
+    cap = min(0.45, math.sqrt(2 * 0.30 * max(0., d - desired + 0.05)))
+    v = pid.step(d - desired, radial, dt, cap) * max(0., math.cos(a))
+    return v, w, 'following' if v > 0.005 else 'align_or_hold'
 
 
 def candidate_goals(robot, target, desired, yielding, axis):
-    """In shared simulation odom coordinates. Planner must validate candidates."""
-    dx, dy = robot[0]-target[0], robot[1]-target[1]
-    d = max(math.hypot(dx,dy),1e-6)
+    # Sinh danh sách điểm đích tạm (trong hệ odom) để Risk-Aware A* kiểm tra và tìm đường
+    dx, dy = robot[0] - target[0], robot[1] - target[1]
+    d = max(math.hypot(dx, dy), 1e-6)
     if yielding:
-        # Patrol runs along one fixed world axis. Try the closer free side
-        # first, aiming beyond the 0.80 m yielding strip + tracking margin.
-        lateral = 1 if axis=='x' else 0
-        along = 1-lateral
-        side = 1. if robot[lateral]>=target[lateral] else -1.
-        away = 1. if robot[along]>=target[along] else -1.
-        goals=[]
-        for extra in (0.,.20,.40):
-            for direction in (side,-side):
-                for forward in (.30,.55):
-                    q=list(robot[:2])
-                    q[lateral]=target[lateral]+direction*max(1.20+extra, direction*(robot[lateral]-target[lateral])+.25+extra)
-                    q[along]+=away*forward
+        # Người đang nhường: ưu tiên lách sang phía gần hơn ra khỏi dải rộng 0.80 m của làn đi
+        lateral = 1 if axis == 'x' else 0
+        along = 1 - lateral
+        side = 1. if robot[lateral] >= target[lateral] else -1.
+        away = 1. if robot[along] >= target[along] else -1.
+        goals = []
+        for extra in (0., 0.20, 0.40):
+            for direction in (side, -side):
+                for forward in (0.30, 0.55):
+                    q = list(robot[:2])
+                    q[lateral] = target[lateral] + direction * max(
+                        1.20 + extra,
+                        direction * (robot[lateral] - target[lateral]) + 0.25 + extra,
+                    )
+                    q[along] += away * forward
                     goals.append(tuple(q))
-        return sorted(goals,key=lambda q:math.hypot(q[0]-robot[0],q[1]-robot[1]))
-    speed = math.hypot(target[2],target[3])
-    ux,uy = (-target[2]/speed,-target[3]/speed) if speed>.04 else (dx/d,dy/d)
-    # Try the behind-person point, then slightly to either side of it.
-    return [(target[0]+desired*ux-s*uy,target[1]+desired*uy+s*ux) for s in (0.,.30,-.30)]
+        return sorted(goals, key=lambda q: math.hypot(q[0] - robot[0], q[1] - robot[1]))
+
+    # Mặc định: nhắm vào điểm sau lưng người theo hướng vận tốc (thêm 2 điểm lệch ±0.30 m dự phòng)
+    speed = math.hypot(target[2], target[3])
+    ux, uy = (-target[2] / speed, -target[3] / speed) if speed > 0.04 else (dx / d, dy / d)
+    return [(target[0] + desired * ux - s * uy, target[1] + desired * uy + s * ux) for s in (0., 0.30, -0.30)]
 
 
 def segment_distance(p, a, b):
+    # Khoảng cách ngắn nhất từ điểm p tới đoạn thẳng ab (kiểm tra va chạm xuyên đoạn)
     dx,dy=b[0]-a[0],b[1]-a[1]
     u=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/max(dx*dx+dy*dy,1e-12),0.,1.)
     return math.hypot(a[0]+u*dx-p[0],a[1]+u*dy-p[1])
 
 
 def path_safe(points, robot, target, min_gap):
-    """Reject paths passing through the selected pedestrian (including segments)."""
+    # Loại bỏ tuyến đi xuyên qua hoặc quá sát người mục tiêu (xét cả đoạn nối giữa 2 điểm)
     if not points or not all(math.isfinite(x) and math.isfinite(y) for x,y in points):
         return False
     p=(target[0],target[1]); start=(robot[0],robot[1])
@@ -103,12 +123,9 @@ def path_safe(points, robot, target, min_gap):
 
 
 def retreat_segment_safe(robot, point, target, desired, yielding):
-    """At close range, allow only outward motion while the walker yields.
-
-    .90 m is the existing hard center-distance floor, not a new follow gap.
-    For a segment starting inside the normal band, the radial dot product
-    must be nonnegative (distance cannot decrease along that segment).
-    """
+    # Kiểm tra 1 đoạn di chuyển khi xe đang đứng sát người nhường đường:
+    # - Sàn cứng tuyệt đối: không bao giờ đi vào bán kính < 0.90 m quanh người
+    # - Nếu đang trong vùng sát (<= desired - 0.03): chỉ cho đi hướng ra xa (tích vô hướng >= 0)
     d=gap_to(robot,target)
     if d<.90:
         return False
@@ -121,6 +138,7 @@ def retreat_segment_safe(robot, point, target, desired, yielding):
 
 
 def route_safe(points, robot, target, desired, yielding, check_start=False):
+    # Kiểm tra toàn bộ chuỗi waypoint nối từ vị trí xe hiện tại đến hết tuyến
     if not points or not all(math.isfinite(x) and math.isfinite(y) for x,y in points):
         return False
     if check_start and gap_to(robot,points[0])>.65:
@@ -130,12 +148,14 @@ def route_safe(points, robot, target, desired, yielding, check_start=False):
 
 
 def forward_away(robot,target):
+    # Trả True nếu mũi xe đang hướng ra xa (hoặc tiếp tuyến) so với người, tránh tiến vào người
     return ((robot[0]-target[0])*math.cos(robot[2])+
             (robot[1]-target[1])*math.sin(robot[2]))>=0.
 
 
 class AutoResume:
-    """One-shot authorization, only armed by automatic task standby."""
+    # Cơ chế tự bật lại Follow-Me (1 lần duy nhất) sau khi tự động Standby vì người dừng 3s;
+    # hủy quyền ngay nếu người dùng bấm Standby thủ công hoặc mục tiêu đi quá 5 m
     def __init__(self): self.clear()
     def clear(self): self.armed=False; self.since=None; self.intent=None
     def arm(self): self.clear(); self.armed=True
@@ -143,13 +163,14 @@ class AutoResume:
         if not self.armed: return False
         if valid and gap>5.:
             self.clear(); return False
-        # A stationary yielding walker cannot move until the cart gives way.
-        # Authorize the existing guarded recovery controller, not direct motion.
+        # Người đang nhường (đứng yên) thì tự kích hoạt recovery để xe lách ra;
+        # còn bình thường chỉ resume khi người thực sự bước đi lại
         intent='yield' if yielding else 'moving' if moving else None
         gap_ok=(gap>=.90 if yielding else gap>max(.90,desired-.05))
         if not valid or intent is None or not gap_ok or blocked:
             self.since=None; self.intent=None; return False
         if dt<=0.: return False
+        # Debounce 0.5s mô phỏng để tránh nhảy mode do nhiễu odometry tức thời
         if self.since is None or self.intent!=intent:
             self.since=sim; self.intent=intent
         if sim-self.since<.5: return False
@@ -157,29 +178,37 @@ class AutoResume:
 
 
 def yield_clearance(point, target, axis):
+    # Khoảng cách vuông góc từ điểm né đến trục di chuyển của người
     return abs(point[1 if axis=='x' else 0]-target[1 if axis=='x' else 0])
 
 
 def walker_has_passed(robot,target,axis):
+    # Xác nhận người đã đi qua khỏi vị trí xe và đang đi xa dần ít nhất 0.90 m
     along=0 if axis=='x' else 1
     separation=target[along]-robot[along]
     return abs(separation)>=.90 and separation*target[along+2]>.04*abs(separation)
 
 
-def route_command(robot, points, index):
-    """Small look-ahead; no reverse; stop at final point."""
+def route_command(robot, points, index, max_speed=.22, max_w=.45):
+    # Bám theo chuỗi waypoint (không đi lùi):
+    # - Tự nhảy sang waypoint kế tiếp khi cách điểm hiện tại < 0.24 m
+    # - Lệch góc > 0.35 rad thì xoay tại chỗ trước rồi mới chạy thẳng
     if math.hypot(points[-1][0]-robot[0],points[-1][1]-robot[1])<=.12:
         return 0.,0.,len(points),'route_done'
     while index<len(points)-1 and math.hypot(points[index][0]-robot[0],points[index][1]-robot[1])<.24:
         index+=1
     dx,dy=points[index][0]-robot[0],points[index][1]-robot[1]
-    a=wrap(math.atan2(dy,dx)-robot[2]); w=clamp(1.4*a,-.45,.45)
-    v=0. if abs(a)>.35 else min(.22,.70*math.hypot(dx,dy))*max(0.,math.cos(a))
+    a=wrap(math.atan2(dy,dx)-robot[2]); w=clamp(1.6*a,-max_w,max_w)
+    v=0. if abs(a)>.35 else min(max_speed,.85*math.hypot(dx,dy))*max(0.,math.cos(a))
     return v,w,index,'detour_align' if v==0 else 'detour_following'
 
 
+# ==============================================================================
+# GIAO TIẾP NAV2 PLANNER (chỉ tính đường, không gửi lệnh lái NavigateToPose)
+# ==============================================================================
+
 class PlanOnly:
-    """Async ComputePathToPose; never asks Nav2 to execute motion."""
+    # Client bất đồng bộ gọi /compute_path_to_pose (Risk-Aware A*) và chuyển đổi TF map <-> odom
     def __init__(self, node):
         from rclpy.action import ActionClient
         from nav2_msgs.action import ComputePathToPose
@@ -254,14 +283,29 @@ class FollowController:
     def __init__(self,node):
         from std_msgs.msg import String
         self.n=node; self.pid=GapPID(); self.planner=PlanOnly(node)
+        self.patrols={}
         self.patrol=None
-        self.sub=node.create_subscription(String,f'/{node.target_name}/patrol_state',self.on_patrol,10)
+        for w in getattr(node,'ALL_WALKERS',(node.target_name,)):
+            node.create_subscription(
+                String,f'/{w}/patrol_state',
+                lambda msg, name=w: self.on_patrol(name,msg),10
+            )
         self.axis='x' if node.target_name in ('walker_1','walker_4') else 'y'
         self.resume=AutoResume()
         self.reset()
 
-    def on_patrol(self,msg):
-        self.patrol=(msg.data,time.monotonic(),self.n.now_sim())
+    def set_target(self,name):
+        self.axis='x' if name in ('walker_1','walker_4') else 'y'
+        self.patrol=self.patrols.get(name)
+        self.clear_route()
+        self.pid.reset()
+        self.blocked_since=None; self.attempts=0; self.wait_pass_since=None
+
+    def on_patrol(self,name,msg):
+        entry=(msg.data,time.monotonic(),self.n.now_sim())
+        self.patrols[name]=entry
+        if name==self.n.target_name:
+            self.patrol=entry
 
     def reset(self):
         self.resume.clear()
@@ -305,19 +349,19 @@ class FollowController:
     def hold(self,reason):
         self.pid.reset(); self.n.reason=reason; self.n.stop()
 
-    def command(self,v,w,reason,dt,front,near):
+    def command(self,v,w,reason,dt,front,near,accel=.30):
         from geometry_msgs.msg import Twist
         if near or (front and v>0.):
             self.hold('obstacle_stop'); return False
         if dt<=0.: return False
-        v=min(v,self.n.last_v+.30*dt)
+        v=min(v,self.n.last_v+accel*dt)
         cmd=Twist(); cmd.linear.x=v; cmd.angular.z=w
         self.n.last_v=v; self.n.reason=reason; self.n.out.publish(cmd)
         return True
 
-    def plan_tick(self,robot,target,desired,sim,yielding):
-        """Return True while handling a plan/detour (including a safe failure)."""
-        kind='yield' if yielding else 'wall'
+    def plan_tick(self,robot,target,desired,sim,yielding,kind_override=None):
+        # Xử lý vòng đời lập đường (detour né tường / né người / tiếp cận tầm xa > 5 m)
+        kind=kind_override if kind_override else ('yield' if yielding else 'wall')
         if self.kind!=kind:
             self.clear_route(); self.kind=kind
         if self.planner.pending and time.monotonic()-self.planner.started>30.:
@@ -328,28 +372,35 @@ class FollowController:
             # only that tiny start offset, then validate the actual shortcut.
             if yielding and gap_to(robot,target)<=desired-.03 and len(pts)>1 and gap_to(robot,pts[0])<=.08:
                 pts=pts[1:]
-            valid=route_safe(pts,robot,target,desired,yielding,check_start=True)
-            if valid and yielding and yield_clearance(pts[-1],target,self.axis)<1.05:
-                valid=False
-                self.n.get_logger().info('V2.2: rejected endpoint inside yielding lane')
+            if kind=='approach':
+                valid=bool(pts) and all(math.isfinite(x) and math.isfinite(y) for x,y in pts) and gap_to(robot,pts[0])<=.85
+            else:
+                valid=route_safe(pts,robot,target,desired,yielding,check_start=True)
+                if valid and kind=='yield' and yield_clearance(pts[-1],target,self.axis)<1.05:
+                    valid=False
+                    self.n.get_logger().info('V2.2: rejected endpoint inside yielding lane')
             if valid:
-                self.n.get_logger().info(f'V2.2: accepted path with {len(pts)} points')
+                self.n.get_logger().info(f'V2.2: accepted {kind} path with {len(pts)} points')
                 self.path=pts; self.index=0; self.anchor=target[:2]; self.route_since=sim
                 self.progress=(robot,sim)
-                self.hold('detour_path_ready'); return True
+                self.hold('approach_path_ready' if kind=='approach' else 'detour_path_ready'); return True
             self.n.get_logger().info('V2.2: rejected plan (empty, unsafe or insufficient clearance)')
         if self.planner.pending:
-            self.hold('detour_planning'); return True
+            self.hold('approach_planning' if kind=='approach' else 'detour_planning'); return True
         if sim<self.retry_after:
-            self.hold('detour_wait'); return True
+            self.hold('approach_wait' if kind=='approach' else 'detour_wait'); return True
         if not self.candidates:
             if self.attempts>0:
+                if kind=='approach':
+                    self.attempts=0; self.retry_after=sim+1.5
+                    self.hold('approach_retry'); return True
                 self.hold('blocked_manual_reposition'); return True
-            self.candidates=candidate_goals(robot,target,desired,yielding,self.axis)
+            goal_gap=max(desired,1.5) if kind=='approach' else desired
+            self.candidates=candidate_goals(robot,target,goal_gap,False if kind=='approach' else yielding,self.axis)
         point=self.candidates.pop(0)
         self.n.get_logger().info(f'V2.2: candidate {self.attempts+1}: odom ({point[0]:.2f}, {point[1]:.2f})')
         if self.planner.request(point):
-            self.attempts+=1; self.hold('detour_planning')
+            self.attempts+=1; self.hold('approach_planning' if kind=='approach' else 'detour_planning')
         else:
             self.attempts+=1; self.retry_after=sim+2.; self.hold('planner_or_tf_unavailable')
         return True
@@ -377,9 +428,34 @@ class FollowController:
         near=any(n.scans[k][0][1] for k in ('2d','3d'))
         close=d<=max(.90,desired-.05)
         recovering=yielding and d<=desired-.03
-        if d<.90 or d>5. or (close and not yielding):
+        if d<.90 or (close and not yielding):
             self.clear_route(); self.blocked_since=None; self.attempts=0
-            self.hold('target_too_close' if d<=max(.90,desired-.05) else 'target_too_far'); return
+            self.hold('target_too_close'); return
+        # Long-range auto-approach: when the selected target is > 5.0 m away,
+        # plan a path to the target using Risk-Aware A* and navigate there,
+        # then seamlessly switch to Follow-Me PID once within 5.0 m.
+        if d>5.:
+            if dt<=0.:
+                self.hold('waiting_for_clock_tick'); return
+            if self.path and self.kind=='approach':
+                moved=math.hypot(target[0]-self.anchor[0],target[1]-self.anchor[1])>2.5
+                pos,t0=self.progress
+                if math.hypot(robot[0]-pos[0],robot[1]-pos[1])>.10 or abs(wrap(robot[2]-pos[2]))>.15:
+                    self.progress=(robot,sim); t0=sim
+                if moved or sim-t0>6. or sim-self.route_since>30.:
+                    self.clear_route(); self.attempts=0; self.retry_after=sim+.3
+                    self.hold('approach_replan'); return
+                v,w,self.index,reason=route_command(robot,self.path,self.index,max_speed=.45,max_w=.90)
+                if reason=='route_done':
+                    self.clear_route(); self.attempts=0; self.hold('approach_complete'); return
+                if near or (front and v>0.):
+                    v=0.
+                    reason='approach_align_avoid'
+                self.command(v,w,reason if reason!='detour_following' else 'approaching_target',dt,False if v==0. else front,False,accel=.45); return
+            self.plan_tick(robot,target,desired,sim,False,kind_override='approach'); return
+        # Once within 5.0 m, cancel any long-range approach and transition to normal Follow-Me.
+        if self.kind=='approach':
+            self.clear_route(); self.blocked_since=None; self.attempts=0
         if near:
             self.clear_route(); self.hold('obstacle_stop_near'); return
         if state in ('waiting_odom','unknown'):
@@ -421,7 +497,12 @@ class FollowController:
             if moved or sim-t0>6. or sim-self.route_since>18.:
                 self.path=[]; self.index=0; self.anchor=None; self.route_since=None; self.progress=None
                 self.retry_after=sim+.5; self.hold('detour_replan'); return
-            v,w,self.index,reason=route_command(robot,self.path,self.index)
+            fast_yield=self.kind=='yield' and not recovering
+            v,w,self.index,reason=route_command(
+                robot,self.path,self.index,
+                max_speed=.42 if fast_yield else .22,
+                max_w=.80 if fast_yield else .45,
+            )
             if reason=='route_done':
                 was_yield=self.kind=='yield'
                 self.clear_route(); self.blocked_since=None
@@ -439,13 +520,14 @@ class FollowController:
                 v=min(v,.12)
                 if v>0.: w=0.  # do not curve toward the walker during close recovery
                 reason='close_recovery_align' if v==0. else 'close_recovery_moving'
-            self.command(v,w,reason,dt,front,near); return
+            self.command(v,w,reason,dt,front,near,accel=.45 if fast_yield else .30); return
         if self.kind and (self.planner.pending or self.planner.result is not None or self.candidates):
             self.plan_tick(robot,target,desired,sim,yielding); return
         if yielding:
+            # Start stepping aside / repositioning behind the walker immediately
+            # instead of staring at each other for 5 seconds.
             if self.blocked_since is None: self.blocked_since=sim
-            if sim-self.blocked_since>=5.: self.plan_tick(robot,target,desired,sim,True)
-            else: self.hold('close_recovery_wait' if close else 'target_yielding')
+            self.plan_tick(robot,target,desired,sim,True)
             return
         v,w,reason=direct_command(robot,target,desired,dt,self.pid)
         if front and v>0.:
