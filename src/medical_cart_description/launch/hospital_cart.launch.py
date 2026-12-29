@@ -43,6 +43,7 @@ def generate_launch_description():
     y_pose = LaunchConfiguration('y_pose')
     yaw = LaunchConfiguration('yaw')
     use_sim_time = LaunchConfiguration('use_sim_time')
+    cart_cmd_vel_topic = LaunchConfiguration('cart_cmd_vel_topic')
 
     prev_model_path = os.environ.get('GAZEBO_MODEL_PATH', '')
     all_paths = [p for p in model_paths if os.path.isdir(p)]
@@ -51,7 +52,7 @@ def generate_launch_description():
     gazebo_model_path = ':'.join(all_paths)
 
     xacro_file = os.path.join(cart_pkg, 'urdf', 'medical_cart.urdf.xacro')
-    robot_description = {'robot_description': Command(['xacro ', xacro_file])}
+    robot_description = {'robot_description': Command(['xacro ', xacro_file, ' cart_cmd_vel_topic:=', cart_cmd_vel_topic])}
 
     actions = [
         DeclareLaunchArgument('world', default_value=default_world),
@@ -59,6 +60,7 @@ def generate_launch_description():
         DeclareLaunchArgument('y_pose', default_value='12.0'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument('cart_cmd_vel_topic', default_value='cmd_vel'),
     ]
 
     if gazebo_model_path:

@@ -2,6 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="medical_cart">
 
   <!-- Compact 4-wheel autonomous medical supply cart (fits narrow hospital doors) -->
+  <xacro:arg name="cart_cmd_vel_topic" default="cmd_vel"/>
   <xacro:property name="base_len" value="0.60"/>
   <xacro:property name="base_wid" value="0.38"/>
   <xacro:property name="base_h" value="0.12"/>
@@ -259,7 +260,7 @@
   <gazebo>
     <plugin name="diff_drive" filename="libgazebo_ros_diff_drive.so">
       <ros>
-        <remapping>cmd_vel:=cmd_vel</remapping>
+        <remapping>cmd_vel:=$(arg cart_cmd_vel_topic)</remapping>
         <remapping>odom:=odom</remapping>
       </ros>
       <update_rate>50</update_rate>

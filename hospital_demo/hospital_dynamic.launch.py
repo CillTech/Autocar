@@ -11,7 +11,8 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess, IncludeLaunchDescription, TimerAction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, TimerAction
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -27,12 +28,15 @@ WALKERS = [
 
 
 def generate_launch_description():
+    cart_cmd_vel_topic = LaunchConfiguration('cart_cmd_vel_topic')
+    follow_demo = LaunchConfiguration('follow_demo')
     cart_pkg = get_package_share_directory('medical_cart_description')
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(cart_pkg, 'launch', 'hospital_cart.launch.py')),
         launch_arguments={
             'world': os.path.join(HERE, 'hospital_dynamic.world'),
+            'cart_cmd_vel_topic': cart_cmd_vel_topic,
         }.items())
 
     patrols = [
@@ -44,11 +48,16 @@ def generate_launch_description():
                 '--distance', str(dist),
                 '--speed', str(speed),
                 '--pause', str(pause),
-            ],
+            ] + ['--follow-demo', follow_demo],
             output='screen')
         for name, axis, dist, speed, pause in WALKERS
     ]
 
     # Wait 10s so Gazebo finishes loading and spawns medical_cart cleanly first
-    return LaunchDescription([gazebo, TimerAction(period=10.0, actions=patrols)])
+    return LaunchDescription([DeclareLaunchArgument('cart_cmd_vel_topic', default_value='cmd_vel'),
+                              DeclareLaunchArgument(
+                                  'follow_demo',
+                                  default_value='false'
+                              ),
+                              gazebo, TimerAction(period=10.0, actions=patrols)])
 
